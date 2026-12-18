@@ -54,6 +54,17 @@ export function classifyInterval(seconds, planned, gap = 1.5, bunch = .5) {
   return 'regular';
 }
 
+// Look up context only for displayed intervals. Keep the full timetable in one
+// place even when many measured pairs span the same scheduled trips.
+export function scheduledContext(schedule, { lead, next }) {
+  const from = schedule.findIndex(row => row.tripId === lead.tripId);
+  const to = schedule.findIndex(row => row.tripId === next.tripId);
+  return {
+    successor: schedule[from + 1],
+    between: schedule.slice(Math.min(from, to) + 1, Math.max(from, to)),
+  };
+}
+
 export function compareSchedule(checkpoint, recording, gap = 1.5, bunch = .5) {
   const cache = new Map();
   const schedule = checkpoint.trips.map(plan => ({
