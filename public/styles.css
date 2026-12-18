@@ -98,6 +98,17 @@ main { max-width: 1424px; margin: 0 auto; padding: 26px 19px 42px; }
 .interval-meta, .vehicle-time, .help { font-size: .79rem; color: var(--muted); }
 .help { padding: 8px 13px; }
 .time-jump { min-height: 32px; font: 600 .78rem/1.4 var(--mono); color: #21564f; padding: 4px 7px; background: var(--white); margin-top: 3px; }
+.intervals .time-jump { float: left; margin-right: 8px; }
+.interval-evidence { font-size: .82rem; font-variant-numeric: tabular-nums; }
+.interval-evidence summary { width: fit-content; margin-left: auto; padding: 8px 5px; cursor: pointer; color: var(--teal); font-weight: 650; outline-offset: -1px; }
+.interval-evidence summary:hover { text-decoration: underline; }
+.trip-evidence, .reference { clear: both; padding: 6px 9px; background: var(--white); border-top: 1px solid var(--line); }
+.trip-evidence p { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; }
+.trip-evidence span { margin-left: auto; }
+.samples { color: var(--muted); }
+.reference { background: var(--paper); }
+.reference > p + p, .reference > p + strong { display: block; margin-top: 5px; }
+.reference .trip-evidence { margin: 4px 0; }
 .vehicle-title span { font-weight: 670; font-size: .78rem; background: var(--teal-pale); color: var(--teal); padding: 1px 5px; }
 .vehicle-title .interpolated { background: var(--amber-pale); color: var(--amber); }
 .empty { color: var(--muted); font-size: .87rem; padding: 13px; }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { csv, fileLimit } from '../public/files.js';
 import { buildShape, positionAt, project } from '../public/geometry.js';
-import { checkpoints, classifyInterval, compareSchedule } from '../public/metrics.js';
+import { checkpoints, classifyInterval, compareSchedule, scheduledContext } from '../public/metrics.js';
 import { clock, readSchedule, serviceOrigin, serviceTime, tableNames } from '../public/schedule.js';
 import { positionsAt, recordings } from '../public/tracking.js';
 
@@ -68,8 +68,46 @@ test('unrecorded intermediate trips produce a candidate and an explicit coverage
   assert.equal(report.intervals[0].seconds, 1200);
   assert.equal(report.intervals[0].expected, 600);
   assert.equal(report.intervals[0].kind, 'gap');
+  const context = scheduledContext(report.schedule, report.intervals[0]);
+  assert.equal(context.successor.tripId, 'h42');
+  assert.deepEqual(context.between.map(trip => [trip.tripId, trip.status]), [['h42', 'unrecorded']]);
   assert.deepEqual([classifyInterval(900, 600), classifyInterval(300, 600), classifyInterval(301, 600)], ['gap', 'bunch', 'regular']);
   assert.equal(classifyInterval(3, 0), 'unrated');
+});
+
+test('reordered trips keep the leading trip’s own successor or remain unrated', () => {
+  const { schedule, market } = setup();
+  const departure = (trip, minutes) => row(trip, trip, at(minutes), 41.5022, -70.293, '3,departure');
+  const recording = recordings(schedule, header + departure('h43', 13) + departure('h42', 15) +
+    departure('h44', 20) + departure('h41', 22));
+  const report = compareSchedule(market, recording);
+  const [reversed, skipped, last] = report.intervals;
+  assert.deepEqual([reversed.coverage, reversed.seconds, reversed.expected, reversed.kind],
+    ['different order', 120, 600, 'bunch']);
+  assert.equal(scheduledContext(report.schedule, reversed).successor.tripId, 'h44');
+  assert.equal(skipped.coverage, 'intervening trips');
+  assert.deepEqual(scheduledContext(report.schedule, skipped).between.map(trip => [trip.tripId, trip.time]),
+    [['h43', at(13)]]);
+  assert.deepEqual([last.coverage, last.expected, last.kind], ['different order', null, 'unrated']);
+  assert.equal(scheduledContext(report.schedule, last).successor, undefined);
+});
+
+test('after-midnight estimates and their samples stay on the service-day axis', () => {
+  const source = tables();
+  source.set('stop_times.txt', source.get('stop_times.txt').replaceAll(',08:', ',24:'));
+  const schedule = readSchedule(source, day);
+  const market = checkpoints(schedule.groups[0]).get('["market",1]');
+  const midnight = 86400;
+  const recording = recordings(schedule, header +
+    row('a', 'h41', midnight + 270, 41.50203, -70.2944) +
+    row('a', 'h41', midnight + 330, 41.50265, -70.29237) +
+    row('b', 'h42', midnight + 900, 41.5022, -70.293, '3,departure'));
+  const [interval] = compareSchedule(market, recording).intervals;
+  const { lead, next } = interval;
+  assert.deepEqual([lead.left, lead.time, lead.right, next.time].map(clock),
+    ['24:04:30', '24:05:07', '24:05:30', '24:15:00']);
+  assert.deepEqual([lead.status, next.status, interval.seconds, interval.expected, interval.evidence],
+    ['estimated', 'observed', 593, 600, 'includes estimate']);
 });
 
 test('conflicting, sparse, off-route and reassigned evidence cannot create interpolated positions', () => {

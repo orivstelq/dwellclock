@@ -1,6 +1,6 @@
 import { fileLimit, need } from './files.js';
 import { drawRoute } from './diagram.js';
-import { checkpoints, compareSchedule } from './metrics.js';
+import { checkpoints, compareSchedule, scheduledContext } from './metrics.js';
 import { clock, readSchedule, tableNames } from './schedule.js';
 import { positionsAt, recordings } from './tracking.js';
 
@@ -110,6 +110,54 @@ function renderCheckpoint() {
   showTime(timestamp);
 }
 
+function checkpointEvidence(label, trip) {
+  const block = node('div', 'trip-evidence',
+    node('p', '', node('strong', '', label + trip.tripId), ' ', node('span', '', 'Planned ' + clock(trip.planned))),
+    node('p', '', typeNames[trip.status], ' ', trip.time === undefined ? null : node('span', '', clock(trip.time))));
+  if (trip.status === 'estimated') {
+    block.append(node('p', 'samples', 'Samples ' + clock(trip.left) + ' and ' + clock(trip.right)));
+  }
+  return block;
+}
+
+function intervalEvidence(row, timetable) {
+  const { lead, next } = row;
+  const summary = node('summary', '', 'Evidence');
+  summary.setAttribute('aria-label', 'Evidence for ' + lead.tripId + ' to ' + next.tripId);
+  const details = node('details', 'interval-evidence', summary,
+    checkpointEvidence('Lead · ', lead), checkpointEvidence('Next · ', next));
+  // A single pair can span thousands of scheduled trips.
+  details.addEventListener('toggle', () => details.append(scheduledReference(row, timetable)), { once: true });
+  return details;
+}
+
+function scheduledReference(row, timetable) {
+  const { lead, next, expected, coverage } = row;
+  const { successor, between } = scheduledContext(timetable, row);
+  const reference = node('div', 'reference', node('strong', '', 'Scheduled reference'));
+  if (successor) {
+    reference.append(' · ' + duration(expected), node('p', '',
+      'Next after ' + lead.tripId + ' is ' + successor.tripId + ' at ' + clock(successor.planned) + '.'));
+    if (expected === 0) reference.append(node('p', '', 'Unrated because both trips share a planned time.'));
+  } else {
+    reference.append(node('p', '', 'Unavailable because ' + lead.tripId + ' is the last scheduled trip.'));
+  }
+  if (coverage === 'different order') {
+    reference.append(node('p', '', 'The timetable puts ' + next.tripId + ' before ' + lead.tripId +
+      '. Their checkpoint times put them in the opposite order.'));
+  }
+  if (between.length) {
+    reference.append(node('strong', '', 'Scheduled between ' + lead.tripId + ' and ' + next.tripId),
+      ...between.map(trip => checkpointEvidence('', trip)));
+    if (between.some(trip => trip.time === undefined)) {
+      reference.append(node('p', '', 'Coverage is incomplete. A missing checkpoint time cannot tell us whether a trip ran.'));
+    } else if (coverage === 'intervening trips') {
+      reference.append(node('p', '', 'The intervening trips passed before or after this pair.'));
+    }
+  }
+  return reference;
+}
+
 function renderHeadways() {
   const box = $('headways');
   const rows = comparison.intervals;
@@ -126,7 +174,8 @@ function renderHeadways() {
     return node('li', row.kind, node('div', 'interval-head',
       node('strong', '', type), node('span', 'interval-duration', duration(row.seconds))),
     node('p', 'interval-meta', should + ' · ' + uncertainty),
-    action(clock(row.lead.time) + ' → ' + clock(row.next.time), () => jump(row.next.time), 'time-jump'));
+    action(clock(row.lead.time) + ' → ' + clock(row.next.time), () => jump(row.next.time), 'time-jump'),
+    intervalEvidence(row, comparison.schedule));
   }));
   const summary = node('p', 'interval-summary',
     flags.filter(row => row.kind === 'gap').length + ' gap · ' + flags.filter(row => row.kind === 'bunch').length + ' bunch');
